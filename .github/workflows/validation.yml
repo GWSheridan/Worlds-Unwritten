@@ -32,8 +32,15 @@ jobs:
         shell: pwsh
         run: |
           $toolchain = "-Porg.gradle.java.installations.paths=$env:JAVA_HOME_21_X64"
-          if ($IsWindows) { & ./gradlew.bat -I tools/validation/server.init.gradle :build acceptanceJar benchmarkProbeJar packageTestKit prepareValidationServerRun --configure-on-demand --console=plain $toolchain }
-          else { & sh ./gradlew -I tools/validation/server.init.gradle :build acceptanceJar benchmarkProbeJar packageTestKit prepareValidationServerRun --configure-on-demand --console=plain $toolchain }
+          $tasks = @('-I', 'tools/validation/server.init.gradle', ':build', 'acceptanceJar', 'benchmarkProbeJar', 'packageTestKit', 'prepareValidationServerRun', '--configure-on-demand', '--console=plain', $toolchain)
+          $log = Join-Path $env:RUNNER_TEMP 'dedicated-build.log'
+          if ($IsWindows) { & ./gradlew.bat @tasks 2>&1 | Tee-Object -FilePath $log }
+          else { & sh ./gradlew @tasks 2>&1 | Tee-Object -FilePath $log }
+          if ($LASTEXITCODE -ne 0 -and (Select-String -Quiet -Path $log -Pattern 'java\.net\.http\.HttpTimeoutException|Received status code (429|502|503|504) from server')) {
+            Start-Sleep -Seconds 15
+            if ($IsWindows) { & ./gradlew.bat @tasks }
+            else { & sh ./gradlew @tasks }
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test tools/workbench/scenario.test.mjs tools/workbench/batch.test.mjs tools/validation/benchmark-analysis.test.mjs tools/validation/identity.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
