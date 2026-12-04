@@ -16,7 +16,7 @@
 
 The optional test kit runs with Java 25, the server runtime for your selected loader and version, the exported project and any required provider JARs. It uses the target saved in the export. For Fabric, point the kit at the dedicated launcher JAR and include Fabric API with the providers. Extract the complete ZIP and run `run.cmd --help` or `sh run.sh --help`.
 
-Open **Review / export → Run saved test plan** to run the exported target with a local copy of the kit. It uses a fresh result folder for each run. You can also run the kit from a terminal. Read `validation.json` in the export for requirements and settings that reference provider resources. Resource IDs and mod IDs can use different namespaces.
+Open **Review / export → Run saved test plan** to run the exported target with a local copy of the kit. Each run uses a fresh folder under the system's temporary directory, where the server can find its libraries even when the game instance is nested several folders deep. Use **Copy results folder** to find and keep the files you need. You can also run the kit from a terminal. Read `validation.json` in the export for requirements and settings that reference provider resources. Resource IDs and mod IDs can use different namespaces.
 
 Startup and required-server-mod checks always run. Select spawn, locks, progression and restart checks as needed. For a saved join check, enter the local test player's name and connect a matching client when the loopback server address appears. Read `results.json` for the stages and any failed check.
 

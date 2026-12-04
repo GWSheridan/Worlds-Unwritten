@@ -30,7 +30,7 @@ final class PackTestRunScreen extends Screen {
         this.log = log;
     }
 
-    static Screen setup(Screen parent, Path exported, Path directory, boolean join) {
+    static Screen setup(Screen parent, Path exported, boolean join) {
         return new StudioFormScreen(parent, "Run saved test plan", "Choose your local test kit, matching server runtime and provider folder. Enter true to accept the Minecraft EULA for this test.",
                 List.of(new StudioFormScreen.Field("Worlds-Unwritten-test-kit.jar", ""),
                         new StudioFormScreen.Field("Installed server or Fabric launcher", ""),
@@ -45,14 +45,14 @@ final class PackTestRunScreen extends Screen {
                         ? "" : "Set the runtime paths and EULA, and supply both upgrade paths or leave both empty.",
                 values -> {
                     try {
-                        Minecraft.getInstance().gui.setScreen(launch(parent, exported, directory, values));
+                        Minecraft.getInstance().gui.setScreen(launch(parent, exported, values));
                     } catch (IOException error) {
                         throw new UncheckedIOException(error.getMessage(), error);
                     }
                 });
     }
 
-    private static PackTestRunScreen launch(Screen parent, Path export, Path directory, List<String> fields) throws IOException {
+    private static PackTestRunScreen launch(Screen parent, Path export, List<String> fields) throws IOException {
         Path kit = Path.of(fields.get(0)).toAbsolutePath().normalize();
         Path runtime = Path.of(fields.get(1)).toAbsolutePath().normalize();
         Path providers = Path.of(fields.get(2)).toAbsolutePath().normalize();
@@ -61,9 +61,10 @@ final class PackTestRunScreen extends Screen {
             throw new IOException("Use the extracted Worlds Unwritten test kit, an installed server and a provider folder.");
         Path executable = Path.of(System.getProperty("java.home"), "bin", "java");
         if (!Files.isExecutable(executable)) executable = executable.resolveSibling("java.exe");
-        Path runs = directory.resolve("test-runs").toAbsolutePath();
+        // Windows launchers open the loader's nested library paths relative to this run.
+        Path runs = Path.of(System.getProperty("java.io.tmpdir"), "worldsunwritten-test-runs").toAbsolutePath();
         Files.createDirectories(runs);
-        String id = export.getFileName() + "-" + UUID.randomUUID().toString().substring(0, 8);
+        String id = "pack-" + UUID.randomUUID().toString().substring(0, 8);
         Path output = runs.resolve(id);
         Path log = runs.resolve(id + ".log");
         var command = new ArrayList<>(List.of(executable.toString(), "-jar", kit.toString(), "--server", runtime.toString(),

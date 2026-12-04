@@ -1951,7 +1951,7 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
                 properties.load(in);
             }
             boolean join = List.of(properties.getProperty("checks", "").split(",")).contains("join");
-            minecraft.gui.setScreen(PackTestRunScreen.setup(this, export, directory, join));
+            minecraft.gui.setScreen(PackTestRunScreen.setup(this, export, join));
         });
         if (loaders.size() == 1) open.accept(loaders.getFirst());
         else minecraft.gui.setScreen(new StudioChoiceScreen(this, "Choose a saved test target", loaders, open));
