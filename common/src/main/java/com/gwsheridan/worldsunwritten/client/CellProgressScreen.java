@@ -20,6 +20,8 @@ final class CellProgressScreen extends Screen {
     @Override
     protected void init() {
         int w = Math.min(400, width - 24), x = (width - w) / 2;
+        boolean hasRoutes = !view.getListOrEmpty("portals").isEmpty() || view.getListOrEmpty("goals").stream().map(CompoundTag.class::cast)
+                .anyMatch(goal -> !goal.getStringOr("branch", "").isEmpty());
         addRenderableWidget(
                                 Button.builder(
                                                 Component.literal("Choose frontier cell"),
@@ -149,8 +151,12 @@ final class CellProgressScreen extends Screen {
                                             new StudioReportScreen(
                                                     this, "Generation status", lines));
                                 })
-                        .bounds(x, 164, w, 20)
+                        .bounds(x, 164, hasRoutes ? (w - 6) / 2 : w, 20)
                         .build());
+        if (hasRoutes) {
+            addRenderableWidget(Button.builder(Component.literal("Routes and travel"), b -> routes())
+                    .bounds(x + (w + 6) / 2, 164, (w - 6) / 2, 20).build());
+        }
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("Return home"),
@@ -167,6 +173,34 @@ final class CellProgressScreen extends Screen {
                 Button.builder(Component.literal("Close"), b -> onClose())
                         .bounds(x, height - 26, w, 20)
                         .build());
+    }
+
+    private void routes() {
+        var choices = new LinkedHashMap<String, String>();
+        for (var value : view.getListOrEmpty("goals")) {
+            var goal = (CompoundTag) value;
+            if (!goal.getBooleanOr("branch_available", false)) continue;
+            String id = goal.getStringOr("id", "");
+            String label = goal.getStringOr("title", "") + " · " + id;
+            choices.put(label, "worldsunwritten cells branch " + view.getStringOr("dimension", "")
+                    + " " + view.getIntOr("territory", 0) + " " + id);
+        }
+        for (var value : view.getListOrEmpty("portals")) {
+            var portal = (CompoundTag) value;
+            if (!portal.getBooleanOr("available", false)) continue;
+            String id = portal.getStringOr("id", "");
+            choices.put("Travel through " + id, "worldsunwritten cells travel " + view.getStringOr("dimension", "")
+                    + " " + view.getIntOr("territory", 0) + " " + id);
+        }
+        if (choices.isEmpty()) {
+            minecraft.gui.setScreen(new StudioReportScreen(this, "Choose route",
+                    List.of("No route is available. Check Objectives or stand near a portal marker on an open island.")));
+            return;
+        }
+        minecraft.gui.setScreen(new StudioChoiceScreen(this, "Routes and travel", List.copyOf(choices.keySet()), label -> {
+            String command = choices.get(label);
+            confirm(command.contains(" cells branch ") ? "Permanently choose " + label : label, command);
+        }));
     }
 
     private void confirm(String title, String command) {

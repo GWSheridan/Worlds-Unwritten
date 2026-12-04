@@ -18,7 +18,7 @@ Put the Worlds Unwritten JAR for your loader in `mods/`. Use the same Minecraft,
 
 In **Create New World → World**, choose **Worlds Unwritten · Dimensions** and open **Customize**. Select a dimension, choose its terrain, review the preview, and press **Done**. Each dimension can have different settings.
 
-For modpacks, open **Builder** to choose a starter, edit island types, set server policies and export an installation for each loader you target. [Island Studio and Island Workshop](docs/wiki/Void-and-Skyblock.md) support imported builds, side-by-side previews, custom spawn markers, starter supplies and playable previews.
+For modpacks, open **Builder** to choose a starter, review each loader's client and server dependencies, and export an installation for each loader you target. Run the saved checks against a fresh install or copies of an existing save. [Modpack authoring](docs/wiki/Modpack-Quick-Start.md)
 
 - **World Inspector:** saved profiles, dependency pins and new-world preset comparisons.
 - **Regional terrain:** rectangles, circles, polygon outlines and named compositions, with priority, biome choices and feathered heights.
@@ -29,9 +29,9 @@ For modpacks, open **Builder** to choose a starter, edit island types, set serve
 - **Batch comparisons:** fingerprinted version/provider/seed matrices with deadlines and local reports.
 - **Single Block and Layered terrain:** block states, surface layers, landforms and biome-aware strata.
 - **Features and structures:** biomes, ores, decoration, caves, fluids, native structures and modular assemblies.
-- **Void and Skyblock:** empty terrain or template islands with persistent multiplayer assignments.
+- **Void and Skyblock:** imported starter and resource islands with bridges, portals, unlocks and persistent multiplayer assignments.
 - **Cell worlds:** visual square and hex layouts, custom islands, resource cells and saved expansion.
-- **Campaign authoring:** dependency graphs, checkpoint rehearsals, visit and discovery objectives, item turn-ins, cell costs and procedural ruins.
+- **Campaign authoring:** permanent route choices, checkpoint rehearsal, visit and discovery objectives, item turn-ins, cell costs and procedural ruins.
 - **End progression:** a native central arena and dragon fight, with optional shared outer-cell expansion and safe gateway landings.
 - **Assembly Studio:** visual modules, transformed markers, saved drafts and datapack or preset exports.
 - **Rule Inspector:** condition maps, coordinate explanations and rule order without generating chunks.

@@ -29,6 +29,13 @@ abstract class ModpackCreateWorldMixin {
 
     @Inject(method = "onCreate", at = @At("HEAD"), cancellable = true)
     private void worldsunwritten$validateBeforeCreate(CallbackInfo callback) {
+        try {
+            ModpackRuntime.verifyNewInstallation(true);
+        } catch (IllegalStateException error) {
+            worldsunwritten$showPolicy(Component.literal(error.getMessage()));
+            callback.cancel();
+            return;
+        }
         if (ModpackRuntime.locked().isPresent()) {
             var settings = getUiState().getSettings();
             try {

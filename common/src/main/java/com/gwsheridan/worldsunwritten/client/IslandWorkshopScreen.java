@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,16 +25,21 @@ final class IslandWorkshopScreen extends Screen {
     private final HolderLookup.Provider registries;
     private final List<IslandCatalog.Entry> entries;
     private final long seed;
+    private final SkyblockGenerator source;
+    private final Consumer<com.gwsheridan.worldsunwritten.cells.CellWorldProfile> applyNetwork;
     private final int[] selected = {0, 0};
     private final IslandModelPreview[] previews = new IslandModelPreview[2];
     private String status = "";
     private int panelWidth;
 
-    IslandWorkshopScreen(Screen parent, HolderLookup.Provider registries, IslandCatalog catalog, long seed) {
+    IslandWorkshopScreen(Screen parent, HolderLookup.Provider registries, SkyblockGenerator source, long seed,
+            Consumer<com.gwsheridan.worldsunwritten.cells.CellWorldProfile> applyNetwork) {
         super(Component.literal("Island Workshop"));
         this.parent = parent;
         this.registries = registries;
-        this.entries = catalog.entries();
+        this.source = source;
+        this.entries = source.catalog().entries();
+        this.applyNetwork = applyNetwork;
         this.seed = seed;
         selected[1] = Math.min(1, entries.size() - 1);
         for (int side = 0; side < 2; side++) previews[side] = new IslandModelPreview(entry(side).build());
@@ -53,7 +59,9 @@ final class IslandWorkshopScreen extends Screen {
             button("Supplies and spawn", x, height - 78, panelWidth, () -> review(index));
             button("Play preview", x, height - 54, panelWidth, () -> preview(index));
         }
-        button("Back", 12, height - 27, width - 24, this::onClose);
+        button("Back", 12, height - 27, panelWidth, this::onClose);
+        button("Plan linked islands", 24 + panelWidth, height - 27, panelWidth, () -> minecraft.gui.setScreen(
+                IslandNetworkScreen.edit(this, source, entry(0), entry(1), seed, applyNetwork)));
     }
 
     private void button(String title, int x, int y, int width, Runnable action) {

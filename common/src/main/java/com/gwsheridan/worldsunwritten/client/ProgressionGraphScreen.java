@@ -38,12 +38,12 @@ final class ProgressionGraphScreen extends Screen {
 
     @Override
     protected void init() {
-        int w = width - 24, half = (w - 6) / 2;
+        int w = width - 24, half = (w - 6) / 2, third = (w - 12) / 3;
         button(
                 "Add objective",
                 12,
                 30,
-                half,
+                third,
                 () ->
                         act(
                                 () -> {
@@ -65,7 +65,8 @@ final class ProgressionGraphScreen extends Screen {
                                                     1),
                                             true);
                                 }));
-        button("Cell costs", 15 + w / 2, 30, half, this::costs);
+        button("Cell costs", 18 + third, 30, third, this::costs);
+        button("Item sources", 24 + third * 2, 30, third, this::supplies);
         var layers = ProgressionGraph.layers(profile.growth());
         layer = Math.clamp(layer, 0, Math.max(0, layers.size() - 1));
         var goals = layers.isEmpty() ? List.<GrowthRules.Goal>of() : layers.get(layer);
@@ -162,6 +163,22 @@ final class ProgressionGraphScreen extends Screen {
         return profile.growth().goals().stream().anyMatch(g -> g.id().equals(id));
     }
 
+    private void supplies() {
+        String existing = campaign().supplies().stream().map(supply -> supply.item() + "@" + supply.cell().key())
+                .collect(java.util.stream.Collectors.joining(" "));
+        form("Declared item sources", "Enter item@q,r for each source. Separate entries with spaces.",
+                List.of(f("Item sources", existing)), values -> {
+                    var sources = new ArrayList<CellCampaign.Supply>();
+                    for (String row : values.getFirst().strip().split("\\s+")) {
+                        if (row.isEmpty()) continue;
+                        String[] parts = row.split("@", -1);
+                        if (parts.length != 2) throw new IllegalArgumentException("Use item@q,r for each source.");
+                        sources.add(new CellCampaign.Supply(Identifier.parse(parts[0]), Cell.parse(parts[1])));
+                    }
+                    profile = profile.withCampaign(campaign().withSupplies(sources)).validate().getOrThrow();
+                });
+    }
+
     private void button(String title, int x, int y, int w, Runnable action) {
         addRenderableWidget(
                 Button.builder(Component.literal(title), b -> action.run())
@@ -238,7 +255,8 @@ final class ProgressionGraphScreen extends Screen {
                         case "Title and trigger" ->
                                 form(
                                         "Objective trigger",
-                                        "Use advancement, signal, dimension_visit or site_discovery."
+                                        "Use advancement, signal, dimension_visit, site_discovery or branch_choice."
+                                                + " For a route choice use worldsunwritten:<group>/<option>."
                                                 + " A visit uses a dimension ID; discovery uses worldsunwritten:<marker>.",
                                         List.of(
                                                 f("Title", goal.title()),

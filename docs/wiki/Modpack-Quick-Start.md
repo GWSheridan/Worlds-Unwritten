@@ -5,7 +5,7 @@
 3. In **Project → Choose starter**, select Skyblock, void, mixed dimensions, or one of the six [cell-world recipes](Cell-Worlds.md), including Hex Continents and Expanding One Chunk. Set a unique project name, preset ID, title, author and release in **Project details**.
 4. Use **Dimensions** for terrain and features. Use **Rehearse campaign** to try a progression checkpoint in a fresh save. In **Islands**, open Island Workshop to compare custom islands, inspect their supplies and test their spawn.
 5. Set new-world spawn, portal and protection defaults in **Server policies**. Use **Locks** to select generation permissions and the independent runtime permissions.
-6. Under **Project → Loader targets**, keep the current loader or choose other targets. Enter the version and any extra required or optional mod IDs for each selected loader.
+6. Under **Project → Loader targets**, choose the loaders you want to ship. Each target has its own loader version, mods required on both sides, extra client and dedicated-server requirements, optional mods, and test checks. A project can use a single loader throughout.
 7. In **Review / export**, inspect validation and dependencies, save a version, then export a client/server installation for your chosen loader. To ship more loaders, repeat the export for each one. Both sides receive the same preset archive with developer mode disabled. Keep each saved revision for future releases.
 8. Install matching mods in clean client and server instances. Copy the corresponding exported `config` folder into each. The exported `server.properties` is a new-server example. Create fresh worlds and check spawning, allowed edits, rejected edits and persistence after a restart.
 9. Distribute the configuration, required-mod list and installation instructions. Bundle revisions are independent of the mod version. Use a new release when changing a saved revision.
@@ -16,7 +16,11 @@
 
 The optional test kit runs with Java 25, the server runtime for your selected loader and version, the exported project and any required provider JARs. It uses the target saved in the export. For Fabric, point the kit at the dedicated launcher JAR and include Fabric API with the providers. Extract the complete ZIP and run `run.cmd --help` or `sh run.sh --help`.
 
-Choose a new output folder and accept the Minecraft EULA using the documented flag. The kit copies the selected runtime libraries into that folder and checks a disposable server's startup, required mods, islands, markers, starter contents, configured runtime locks and restart snapshots. Cell worlds also check reserved-cell activation and void gaps. Read `results.json` for the loader, test stages and any failed check. Follow with multiplayer and progression playtests before distributing the pack.
+Open **Review / export → Run saved test plan** to run the exported target with a local copy of the kit. It uses a fresh result folder for each run. You can also run the kit from a terminal. Read `validation.json` in the export for requirements and settings that reference provider resources. Resource IDs and mod IDs can use different namespaces.
+
+Startup and required-server-mod checks always run. Select spawn, locks, progression and restart checks as needed. For a saved join check, enter the local test player's name and connect a matching client when the loopback server address appears. Read `results.json` for the stages and any failed check.
+
+Supply a previous save folder and the previous same-loader JAR to compare an upgrade. The kit creates two copies, compares pinned generation files and archived resources, and generates three previously unexplored sample chunks with each version. Read `upgrade-report.txt` for the byte and terrain comparisons and the installed preset fingerprint. Follow with multiplayer and progression playtests before distributing the pack.
 
 Start with the supplied [partial and full examples](Example-Presets.md). Read [Preset Studio](Preset-Studio.md), [Preset Reference](Preset-Reference.md) and [Locks and Server Enforcement](Locks-and-Server-Enforcement.md) before changing a production pack.
 

@@ -36,7 +36,8 @@ final class CellPanel {
         root.put("frontier", frontier);
         var completed = state.ledger.completed(slot);
         var goals = new ListTag();
-        for (var goal : state.generator.cells().growth().goals()) {
+        var rules = state.generator.cells().growth();
+        for (var goal : rules.goals()) {
             var row = new CompoundTag();
             row.putString("id", goal.id());
             row.putString("title", goal.title());
@@ -44,6 +45,16 @@ final class CellPanel {
             row.putString("trigger", goal.trigger().getSerializedName() + " · " + goal.source());
             row.putString("prerequisites", String.join(", ", goal.requires()));
             row.putString("reason", ProgressionGraph.reason(goal, completed));
+            if (goal.trigger() == GrowthRules.Trigger.BRANCH_CHOICE) {
+                row.putString("branch", goal.branchGroup());
+                row.putBoolean("branch_available", !player.isSpectator()
+                        && (slot != 0 || rules.scope() == GrowthRules.Scope.SHARED)
+                        && ProgressionGraph.branchAvailable(rules, goal, completed));
+                if (!completed.contains(goal.id()) && rules.goals().stream().anyMatch(candidate ->
+                        completed.contains(candidate.id()) && candidate.branchGroup().equals(goal.branchGroup()))) {
+                    row.putString("reason", "Another route was chosen in " + goal.branchGroup());
+                }
+            }
             for (var d : state.generator.cells().campaign().orElse(CellCampaign.EMPTY).deliveries())
                 if (d.goal().equals(goal.id())) {
                     row.putString("item", d.item().toString());
@@ -55,6 +66,14 @@ final class CellPanel {
             goals.add(row);
         }
         root.put("goals", goals);
+        var portals = new ListTag();
+        for (var portal : state.generator.cells().campaign().orElse(CellCampaign.EMPTY).portals()) {
+            var row = new CompoundTag();
+            row.putString("id", portal.id());
+            row.putBoolean("available", CellPortals.arrival(state, player, slot, portal).isPresent());
+            portals.add(row);
+        }
+        if (!portals.isEmpty()) root.put("portals", portals);
         var connections = new ListTag();
         state.connections.report(slot).forEach(line -> connections.add(StringTag.valueOf(line)));
         root.put("connections", connections);

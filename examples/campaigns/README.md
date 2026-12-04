@@ -1,5 +1,9 @@
 # Campaign examples
 
+**Forked Frontier (2.4.0)** starts in one chunk. Craft a workbench and choose the stone ridge or timber grove from the World Expansion panel. Mine stone on the ridge or submit eight oak logs from the grove, then visit the marked trail to unlock the shared forge. Prepare for a Nether trip and return to the Overworld portal room with Eyes of Ender. Both routes use native dragon progression.
+
+Install `bundles/forked-frontier-2.4.0.zip` with Worlds Unwritten 2.4.0. Use `forked-frontier-2.4.0-source/` to change the routes, supplies and locks. This example uses vanilla resources and works with the matching NeoForge, Forge or Fabric installation.
+
 **One Chunk Expedition (2.3.0)** branches into stoneworking, timber delivery and discovery. Start in one chunk, then cross to the marked trailhead, visit the Nether and open the portal route to the native End. Editable source lives in `one-chunk-expedition-2.3.0-source/`.
 
 These presets work with Worlds Unwritten **2.1.0** on NeoForge and **2.2.0** on all three supported loaders. Use Minecraft **26.3**, Java **25** and the same mod and loader versions on clients and servers. See [Installation](../../docs/wiki/Installation.md) for loader versions and dependencies.

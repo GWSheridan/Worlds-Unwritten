@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+- Loader targets now have separate client and dedicated server requirements. Exports include a validation report and the checks saved for that target.
+- Island Workshop can lay out linked resource islands with saved bridge and portal markers, sequential unlocks and shared, personal or team ownership.
+- Cell campaigns can offer permanent route choices that rejoin at common objectives. Rehearsal checks declared supplies and warns about unavailable routes.
+- Builder can rerun a saved test plan with the local test kit. Upgrade tests compare saved generation and sampled unexplored terrain in disposable copies.
+- Added the editable Supply Chain Skyblock and Forked Frontier presets.
+
 ## 2.3.0
 
 - Builder projects can target NeoForge, Forge, Fabric, or any combination. Each installation export has its own loader version, dependencies and test kit settings.

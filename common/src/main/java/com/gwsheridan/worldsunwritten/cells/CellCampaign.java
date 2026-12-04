@@ -18,7 +18,9 @@ public record CellCampaign(
         List<Delivery> deliveries,
         List<Connection> connections,
         List<Site> sites,
-        List<String> checkpoint) {
+        List<String> checkpoint,
+        List<Portal> portals,
+        List<Supply> supplies) {
     public static final CellCampaign EMPTY = new CellCampaign(List.of(), Map.of(), List.of());
 
     public CellCampaign {
@@ -28,6 +30,8 @@ public record CellCampaign(
         connections = List.copyOf(connections);
         sites = List.copyOf(sites);
         checkpoint = checkpoint.stream().distinct().sorted().toList();
+        portals = List.copyOf(portals);
+        supplies = List.copyOf(supplies);
     }
 
     public CellCampaign(List<Group> groups, Map<String, Integer> costs, List<Delivery> deliveries) {
@@ -37,6 +41,11 @@ public record CellCampaign(
     public CellCampaign(List<Group> groups, Map<String, Integer> costs, List<Delivery> deliveries,
             List<Connection> connections, List<Site> sites) {
         this(groups, costs, deliveries, connections, sites, List.of());
+    }
+
+    public CellCampaign(List<Group> groups, Map<String, Integer> costs, List<Delivery> deliveries,
+            List<Connection> connections, List<Site> sites, List<String> checkpoint) {
+        this(groups, costs, deliveries, connections, sites, checkpoint, List.of(), List.of());
     }
 
     public static final Codec<CellCampaign> CODEC =
@@ -64,7 +73,9 @@ public record CellCampaign(
                                                     .forGetter(CellCampaign::sites),
                                             Codec.STRING.listOf(0, 128)
                                                     .optionalFieldOf("rehearsal_checkpoint", List.of())
-                                                    .forGetter(CellCampaign::checkpoint))
+                                                    .forGetter(CellCampaign::checkpoint),
+                                            Portal.CODEC.listOf(0, 64).optionalFieldOf("portals", List.of()).forGetter(CellCampaign::portals),
+                                            Supply.CODEC.listOf(0, 64).optionalFieldOf("supplies", List.of()).forGetter(CellCampaign::supplies))
                                     .apply(b, CellCampaign::new));
 
     public record Group(String id, List<Cell> cells) {
@@ -162,12 +173,35 @@ public record CellCampaign(
                                         .apply(b, Site::new));
     }
 
+    public record Portal(String id, Cell from, String fromMarker, Cell to, String toMarker) {
+        public static final Codec<Portal> CODEC = RecordCodecBuilder.create(fields -> fields.group(
+                Codec.STRING.fieldOf("id").forGetter(Portal::id),
+                Cell.CODEC.fieldOf("from").forGetter(Portal::from),
+                Codec.STRING.fieldOf("from_marker").forGetter(Portal::fromMarker),
+                Cell.CODEC.fieldOf("to").forGetter(Portal::to),
+                Codec.STRING.fieldOf("to_marker").forGetter(Portal::toMarker)
+        ).apply(fields, Portal::new));
+    }
+
+    /** A declared source used by rehearsal when checking item turn-ins. */
+    public record Supply(Identifier item, Cell cell) {
+        public static final Codec<Supply> CODEC = RecordCodecBuilder.create(fields -> fields.group(
+                Identifier.CODEC.fieldOf("item").forGetter(Supply::item),
+                Cell.CODEC.fieldOf("cell").forGetter(Supply::cell)
+        ).apply(fields, Supply::new));
+    }
+
     public Optional<String> problem(CellWorldProfile profile) {
         if (groups.size() > 32 || costs.size() > 16 || deliveries.size() > 128)
             return Optional.of("Campaign definitions exceed the saved limits.");
         if (!checkpoint.isEmpty() && (!profile.progressive() || checkpoint.size() > 128
                 || !profile.growth().goals().stream().map(GrowthRules.Goal::id).toList().containsAll(checkpoint)))
             return Optional.of("A rehearsal checkpoint must use existing progressive objectives.");
+        try {
+            ProgressionGraph.requireOneChoice(profile.growth(), checkpoint);
+        } catch (IllegalArgumentException error) {
+            return Optional.of(error.getMessage());
+        }
         var names = new HashSet<String>();
         for (var group : groups) {
             if (!group.id().matches("[a-z][a-z0-9_-]{0,39}")
@@ -251,7 +285,28 @@ public record CellCampaign(
                     || site.chance() > 100)
                 return Optional.of(
                         "Each site needs a distinct existing cell type and a modular assembly.");
+        if ((!portals.isEmpty() || !supplies.isEmpty()) && !profile.progressive()
+                || portals.size() > 64 || supplies.size() > 64)
+            return Optional.of("Portal routes and supplies require progressive cells and support up to 64 entries each.");
+        names.clear();
+        for (var portal : portals) {
+            if (!portal.id().matches("[a-z][a-z0-9_-]{0,39}") || !names.add(portal.id())
+                    || portal.from().equals(portal.to()) || !safeMarker(profile, portal.from(), portal.fromMarker())
+                    || !safeMarker(profile, portal.to(), portal.toMarker()))
+                return Optional.of("Portal " + portal.id() + " needs two distinct, assigned island cells and safe markers.");
+        }
+        for (var supply : supplies)
+            if (profile.layout().distance(supply.cell()) > profile.growth().radius())
+                return Optional.of("Supply " + supply.item() + " extends outside the saved territory.");
         return Optional.empty();
+    }
+
+    private static boolean safeMarker(CellWorldProfile profile, Cell cell, String marker) {
+        if (profile.layout().distance(cell) > profile.growth().radius()) return false;
+        String type = cell.equals(Cell.ORIGIN) ? profile.start() : profile.assignments().stream()
+                .filter(entry -> entry.cell().equals(cell)).map(CellWorldProfile.Assignment::type).findFirst().orElse("");
+        return profile.tiles().stream().filter(tile -> tile.id().equals(type)).findFirst().flatMap(CellWorldProfile.Tile::template)
+                .filter(build -> com.gwsheridan.worldsunwritten.structure.IslandReview.hasSafeMarker(build, marker)).isPresent();
     }
 
     public int cost(CellWorldProfile profile, long seed, int territory, Cell cell) {
@@ -259,27 +314,35 @@ public record CellCampaign(
     }
 
     public CellCampaign withGroups(List<Group> value) {
-        return new CellCampaign(value, costs, deliveries, connections, sites, checkpoint);
+        return new CellCampaign(value, costs, deliveries, connections, sites, checkpoint, portals, supplies);
     }
 
     public CellCampaign withCosts(Map<String, Integer> value) {
-        return new CellCampaign(groups, value, deliveries, connections, sites, checkpoint);
+        return new CellCampaign(groups, value, deliveries, connections, sites, checkpoint, portals, supplies);
     }
 
     public CellCampaign withDeliveries(List<Delivery> value) {
-        return new CellCampaign(groups, costs, value, connections, sites, checkpoint);
+        return new CellCampaign(groups, costs, value, connections, sites, checkpoint, portals, supplies);
     }
 
     public CellCampaign withConnections(List<Connection> value) {
-        return new CellCampaign(groups, costs, deliveries, value, sites, checkpoint);
+        return new CellCampaign(groups, costs, deliveries, value, sites, checkpoint, portals, supplies);
     }
 
     public CellCampaign withSites(List<Site> value) {
-        return new CellCampaign(groups, costs, deliveries, connections, value, checkpoint);
+        return new CellCampaign(groups, costs, deliveries, connections, value, checkpoint, portals, supplies);
     }
 
     public CellCampaign withCheckpoint(List<String> objectives) {
-        return new CellCampaign(groups, costs, deliveries, connections, sites, objectives);
+        return new CellCampaign(groups, costs, deliveries, connections, sites, objectives, portals, supplies);
+    }
+
+    public CellCampaign withPortals(List<Portal> value) {
+        return new CellCampaign(groups, costs, deliveries, connections, sites, checkpoint, value, supplies);
+    }
+
+    public CellCampaign withSupplies(List<Supply> value) {
+        return new CellCampaign(groups, costs, deliveries, connections, sites, checkpoint, portals, value);
     }
 
     public static String canonical(com.google.gson.JsonElement value) {

@@ -23,6 +23,7 @@ public final class ProgressionGraph {
     }
 
     public static Set<String> simulate(GrowthRules rules, Set<String> observed) {
+        requireOneChoice(rules, observed);
         var done = new TreeSet<String>();
         boolean changed;
         do {
@@ -34,6 +35,22 @@ public final class ProgressionGraph {
                 }
         } while (changed);
         return Collections.unmodifiableSet(done);
+    }
+
+    public static void requireOneChoice(GrowthRules rules, Collection<String> selected) {
+        var groups = new HashSet<String>();
+        for (var goal : rules.goals()) {
+            if (goal.trigger() == GrowthRules.Trigger.BRANCH_CHOICE && selected.contains(goal.id())
+                    && !groups.add(goal.branchGroup())) {
+                throw new IllegalArgumentException("Choose only one route in " + goal.branchGroup() + ".");
+            }
+        }
+    }
+
+    public static boolean branchAvailable(GrowthRules rules, GrowthRules.Goal option, Set<String> completed) {
+        return option.trigger() == GrowthRules.Trigger.BRANCH_CHOICE && option.prerequisites(completed)
+                && rules.goals().stream().noneMatch(goal -> completed.contains(goal.id())
+                        && goal.branchGroup().equals(option.branchGroup()));
     }
 
     public static String reason(GrowthRules.Goal goal, Set<String> done) {

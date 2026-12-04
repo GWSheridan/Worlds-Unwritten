@@ -22,7 +22,9 @@ public final class PackTestKit {
                             + "Select an export for the loader and runtime you want to test."
                             + " Legacy exports allow --loader and --loader-version overrides."
                             + " For Fabric use its dedicated server launcher JAR and put Fabric API in the provider folder.\n"
-                            + "Uses only a new disposable world. Supply legally installed"
+                            + "A saved join check needs --join PLAYER. Connect a matching local client when prompted.\n"
+                            + "Use --previous-world SAVE --previous-jar JAR to compare unexplored terrain in copied saves.\n"
+                            + "Uses disposable worlds. Supply legally installed"
                             + " Minecraft, a mod loader and required provider mods. No Gradle, source"
                             + " checkout or Node is required.");
             return;
@@ -31,7 +33,8 @@ public final class PackTestKit {
         if (args.length % 2 != 0)
             throw new IllegalArgumentException("Use option/value pairs; see --help");
         for (int i = 0; i < args.length; i += 2)
-            if (!Set.of("--server", "--export", "--providers", "--output", "--eula", "--loader", "--loader-version")
+            if (!Set.of("--server", "--export", "--providers", "--output", "--eula", "--loader", "--loader-version",
+                            "--join", "--previous-world", "--previous-jar")
                             .contains(args[i])
                     || options.put(args[i], args[i + 1]) != null)
                 throw new IllegalArgumentException("Unknown or repeated option " + args[i]);
@@ -58,6 +61,20 @@ public final class PackTestKit {
         }
         String format = properties.getProperty("format", "");
         if (!Set.of("2", "3", "4").contains(format)) throw new IOException("Unsupported test project format");
+        String checks = properties.getProperty("checks", "spawn,locks,progression,restart");
+        var selected = new TreeSet<>(List.of(checks.split(",")));
+        selected.remove("");
+        if (!Set.of("join", "spawn", "locks", "progression", "restart").containsAll(selected))
+            throw new IOException("Unknown check in the saved test plan");
+        String join = options.get("--join");
+        if (selected.contains("join") && join == null || join != null && !join.matches("[a-zA-Z0-9_]{1,16}"))
+            throw new IOException("Supply --join with the matching local client's player name");
+        if (join != null) selected.add("join");
+        Path previousWorld = options.containsKey("--previous-world") ? Path.of(options.get("--previous-world")).toRealPath() : null;
+        Path previousJar = options.containsKey("--previous-jar") ? Path.of(options.get("--previous-jar")).toRealPath() : null;
+        if ((previousWorld == null) != (previousJar == null) || previousWorld != null && (output.startsWith(previousWorld)
+                || !Files.isRegularFile(previousWorld.resolve("level.dat")) || !Files.isRegularFile(previousJar)))
+            throw new IOException("Supply a saved world and the exact older JAR for its loader. Choose output outside the save.");
         var kit = new Properties();
         try (var input = PackTestKit.class.getResourceAsStream("/testkit-runtime.properties")) {
             if (input == null) throw new IOException("Missing test kit runtime metadata");
@@ -146,11 +163,15 @@ public final class PackTestKit {
         var config = server.resolve("config/worldsunwritten");
         Files.createDirectories(config.resolve("bundles"));
         Files.copy(bundle, config.resolve("bundles/preset.zip"));
-        if (format.equals("4")) {
+        {
             var target = new Properties();
-            target.setProperty("loader", loader);
-            target.setProperty("version", version);
-            target.setProperty("required_mods", properties.getProperty("required_mods", ""));
+            if (format.equals("4")) {
+                target.setProperty("loader", loader);
+                target.setProperty("version", version);
+                target.setProperty("required_mods", properties.getProperty("required_mods", ""));
+            }
+            target.setProperty("checks", String.join(",", selected));
+            if (join != null) target.setProperty("join", join);
             try (var writer = Files.newBufferedWriter(config.resolve("test-target.properties"))) {
                 target.store(writer, "Disposable fixture runtime");
             }
@@ -180,14 +201,24 @@ public final class PackTestKit {
                         + "management-server-enabled=false\n"
                         + "enable-rcon=false\n"
                         + "log-ips=false\n");
-        Files.writeString(server.resolve("whitelist.json"), "[]\n");
+        var offlineId = join == null ? "" : UUID.nameUUIDFromBytes(("OfflinePlayer:" + join).getBytes(StandardCharsets.UTF_8)).toString();
+        Files.writeString(server.resolve("whitelist.json"), join == null ? "[]\n" :
+                "[{\"uuid\":\"" + offlineId + "\",\"name\":\"" + join + "\"}]\n");
         Instant start = Instant.now();
         String status = "failed", problem = "";
         int passedStages = 0;
+        String upgrade = "not requested";
         try {
-            for (int stage = 1; stage <= 2; stage++) {
-                run(server, launch, output.resolve("stage-" + stage + ".log"), stage);
+            int stages = selected.contains("restart") ? 2 : 1;
+            for (int stage = 1; stage <= stages; stage++) {
+                run(server, launch, output.resolve("stage-" + stage + ".log"), "wa_pack_test " + stage,
+                        "WA_PACK_TEST_PASS stage=" + stage, stage == 1 ? join : null, port);
                 passedStages++;
+            }
+            if (previousWorld != null) {
+                upgrade = "failed";
+                PackUpgrade.compare(server, launch, output, previousWorld, previousJar, sha(bundle));
+                upgrade = "passed";
             }
             status = "passed";
         } catch (Exception error) {
@@ -200,6 +231,8 @@ public final class PackTestKit {
                             .append(",\"loader\":").append(json(loader))
                             .append(",\"loader_version\":").append(json(version))
                             .append(",\"stages_passed\":").append(passedStages)
+                            .append(",\"checks\":").append(json(String.join(",", selected)))
+                            .append(",\"copied_save_upgrade\":").append(json(upgrade))
                             .append(",\"elapsed_seconds\":")
                             .append(Duration.between(start, Instant.now()).toSeconds())
                             .append(",\"bundle_sha256\":")
@@ -220,7 +253,7 @@ public final class PackTestKit {
         if (!status.equals("passed")) throw new IllegalStateException(problem);
     }
 
-    private static void run(Path server, List<String> args, Path log, int stage) throws Exception {
+    static void run(Path server, List<String> args, Path log, String check, String marker, String join, int port) throws Exception {
         String java = ProcessHandle.current().info().command().orElseThrow();
         var command = new ArrayList<>(List.of(java, "-Xmx1600m", "-XX:ActiveProcessorCount=4"));
         command.addAll(args);
@@ -255,9 +288,13 @@ public final class PackTestKit {
                                 });
         try (var input = process.outputWriter(StandardCharsets.UTF_8)) {
             await(process, text, "Done (", 180, failure);
-            input.write("wa_pack_test " + stage + "\n");
+            if (join != null) {
+                System.out.println("Connect " + join + " to 127.0.0.1:" + port + " using the matching local client.");
+                await(process, text, join + " joined the game", 180, failure);
+            }
+            input.write(check + "\n");
             input.flush();
-            await(process, text, "WA_PACK_TEST_PASS stage=" + stage, 180, failure);
+            await(process, text, marker, 180, failure);
             input.write("save-all flush\n");
             input.flush();
             await(process, text, "Saved the game", 120, failure);
@@ -299,7 +336,7 @@ public final class PackTestKit {
         throw new IOException("Timed out waiting for " + marker);
     }
 
-    private static void copyTree(Path source, Path target) throws IOException {
+    static void copyTree(Path source, Path target) throws IOException {
         Files.walkFileTree(
                 source,
                 new SimpleFileVisitor<>() {
@@ -308,7 +345,7 @@ public final class PackTestKit {
                             Path directory, java.nio.file.attribute.BasicFileAttributes attributes)
                             throws IOException {
                         if (Files.isSymbolicLink(directory))
-                            throw new IOException("Runtime symlink is unsupported");
+                            throw new IOException("Symlink is unsupported in " + source);
                         Files.createDirectories(target.resolve(source.relativize(directory)));
                         return FileVisitResult.CONTINUE;
                     }
@@ -318,14 +355,15 @@ public final class PackTestKit {
                             Path file, java.nio.file.attribute.BasicFileAttributes attributes)
                             throws IOException {
                         if (!attributes.isRegularFile() || Files.isSymbolicLink(file))
-                            throw new IOException("Runtime contains an unsupported file");
+                            throw new IOException("Unsupported file under " + source);
+                        if (source.relativize(file).toString().equals("session.lock")) return FileVisitResult.CONTINUE;
                         Files.copy(file, target.resolve(source.relativize(file)));
                         return FileVisitResult.CONTINUE;
                     }
                 });
     }
 
-    private static String sha(Path file) throws Exception {
+    static String sha(Path file) throws Exception {
         var digest = MessageDigest.getInstance("SHA-256");
         try (var in = Files.newInputStream(file)) {
             byte[] buffer = new byte[65536];

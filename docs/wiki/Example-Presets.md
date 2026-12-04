@@ -2,6 +2,8 @@
 
 Examples ship in the complete ZIP and the [source repository](https://github.com/GWSheridan/Worlds-Unwritten/tree/main/examples). Read each example's README for its preset ID, dependencies and server properties. Use a separate new world; existing worlds do not adopt revised examples automatically.
 
+- [Supply Chain Skyblock](https://github.com/GWSheridan/Worlds-Unwritten/tree/main/examples/modpack-builder) connects a personal starter island to copper and orchard islands with a bridge and a portal.
+- [Forked Frontier](https://github.com/GWSheridan/Worlds-Unwritten/tree/main/examples/campaigns) lets players choose stoneworking or timber delivery. Both routes reach a shared forge and the native End.
 - [Skyblock Workshop](https://github.com/GWSheridan/Worlds-Unwritten/tree/main/examples/modpack-builder) has two custom islands and lets players choose their own start.
 - [One Chunk Expedition](https://github.com/GWSheridan/Worlds-Unwritten/tree/main/examples/campaigns) branches through crafting, timber delivery and exploration to a native End.
 

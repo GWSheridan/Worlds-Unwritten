@@ -20,15 +20,34 @@ import java.util.TreeSet;
 /** Distribution settings for an authoring revision. They are independent of the world preset. */
 public record PackTargets(Map<String, Target> targets) {
     public static final List<String> LOADERS = List.of("neoforge", "forge", "fabric");
+    public static final List<String> DEFAULT_CHECKS = List.of("spawn", "locks", "progression", "restart");
+    private static final List<String> CHECKS = List.of("join", "spawn", "locks", "progression", "restart");
 
-    public record Target(String version, List<String> required, List<String> optional) {
+    public record Target(String version, List<String> required, List<String> optional,
+            List<String> clientRequired, List<String> serverRequired, List<String> checks) {
+        public Target(String version, List<String> required, List<String> optional) {
+            this(version, required, optional, List.of(), List.of());
+        }
+
+        public Target(String version, List<String> required, List<String> optional,
+                List<String> clientRequired, List<String> serverRequired) {
+            this(version, required, optional, clientRequired, serverRequired, DEFAULT_CHECKS);
+        }
+
         public Target {
             required = required.stream().distinct().sorted().toList();
             optional = optional.stream().distinct().sorted().toList();
+            clientRequired = clientRequired.stream().distinct().sorted().toList();
+            serverRequired = serverRequired.stream().distinct().sorted().toList();
+            if (!CHECKS.containsAll(checks)) throw new IllegalArgumentException("Use join, spawn, locks, progression or restart checks.");
+            var selectedChecks = List.copyOf(checks);
+            checks = CHECKS.stream().filter(selectedChecks::contains).toList();
             if (version == null || !version.matches("[0-9]+(?:\\.[0-9]+){1,4}")
-                    || required.size() + optional.size() > 64
+                    || required.size() + optional.size() + clientRequired.size() + serverRequired.size() > 64
                     || !Collections.disjoint(required, optional)
-                    || java.util.stream.Stream.concat(required.stream(), optional.stream())
+                    || !Collections.disjoint(clientRequired, optional)
+                    || !Collections.disjoint(serverRequired, optional)
+                    || List.of(required, optional, clientRequired, serverRequired).stream().flatMap(List::stream)
                             .anyMatch(id -> !id.matches("[a-z][a-z0-9_-]{1,63}"))) {
                 throw new IllegalArgumentException("Use a loader version and distinct valid required and optional mod IDs.");
             }
@@ -41,9 +60,17 @@ public record PackTargets(Map<String, Target> targets) {
             return List.copyOf(ids);
         }
 
+        public List<String> requiredMods(String loader, BundleManifest manifest, boolean client) {
+            var ids = new TreeSet<>(requiredMods(loader, manifest));
+            ids.addAll(client ? clientRequired : serverRequired);
+            return List.copyOf(ids);
+        }
+
         public List<String> optionalMods(String loader, BundleManifest manifest) {
             var ids = new TreeSet<>(optional);
             ids.removeAll(requiredMods(loader, manifest));
+            ids.removeAll(clientRequired);
+            ids.removeAll(serverRequired);
             return List.copyOf(ids);
         }
     }
@@ -51,7 +78,10 @@ public record PackTargets(Map<String, Target> targets) {
     private static final Codec<Target> TARGET = RecordCodecBuilder.create(builder -> builder.group(
             Codec.STRING.fieldOf("version").forGetter(Target::version),
             Codec.STRING.listOf(0, 64).optionalFieldOf("required", List.of()).forGetter(Target::required),
-            Codec.STRING.listOf(0, 64).optionalFieldOf("optional", List.of()).forGetter(Target::optional)
+            Codec.STRING.listOf(0, 64).optionalFieldOf("optional", List.of()).forGetter(Target::optional),
+            Codec.STRING.listOf(0, 64).optionalFieldOf("client_required", List.of()).forGetter(Target::clientRequired),
+            Codec.STRING.listOf(0, 64).optionalFieldOf("server_required", List.of()).forGetter(Target::serverRequired),
+            Codec.STRING.listOf(0, 5).optionalFieldOf("checks", DEFAULT_CHECKS).forGetter(Target::checks)
     ).apply(builder, Target::new));
 
     public static final Codec<PackTargets> CODEC = Codec.unboundedMap(Codec.STRING, TARGET)
@@ -103,15 +133,19 @@ public record PackTargets(Map<String, Target> targets) {
         var rows = new ArrayList<String>();
         var host = Platform.get();
         targets.forEach((loader, target) -> {
-            var required = target.requiredMods(loader, manifest);
+            var client = target.requiredMods(loader, manifest, true);
+            var server = target.requiredMods(loader, manifest, false);
             var optional = target.optionalMods(loader, manifest);
             rows.add(loader + " " + target.version());
-            rows.add("Required: " + (required.isEmpty() ? "none" : String.join(", ", required)));
+            rows.add("Client requires " + String.join(", ", client));
+            rows.add("Dedicated server requires " + String.join(", ", server));
             if (!optional.isEmpty()) rows.add("Optional: " + String.join(", ", optional));
+            rows.add("Test plan · " + (target.checks().isEmpty() ? "startup only" : String.join(", ", target.checks())));
             if (loader.equals(host.loaderId())) {
-                var missing = new TreeSet<>(required);
+                var missing = new TreeSet<>(client);
                 missing.removeAll(host.loadedMods().keySet());
-                rows.add(missing.isEmpty() ? "Required mods found in this instance." : "Missing here: " + String.join(", ", missing));
+                rows.add(missing.isEmpty() ? "Client requirements found in this instance." : "Missing from this client · " + String.join(", ", missing));
+                rows.add("Use the test kit to check dedicated server requirements.");
             } else {
                 rows.add("Run the test kit on this target to verify its provider registries.");
             }

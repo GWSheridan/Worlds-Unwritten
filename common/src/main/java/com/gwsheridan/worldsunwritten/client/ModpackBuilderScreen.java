@@ -236,17 +236,24 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
         minecraft.gui.setScreen(new StudioFormScreen(this, "Export target · " + loader,
                 "Choose a runtime version and comma-separated mod IDs for this target.",
                 List.of(new StudioFormScreen.Field("Loader version", target.version()),
-                        new StudioFormScreen.Field("Required mods", String.join(", ", target.required())),
-                        new StudioFormScreen.Field("Optional mods", String.join(", ", target.optional()))),
+                        new StudioFormScreen.Field("Required on both", String.join(", ", target.required())),
+                        new StudioFormScreen.Field("Optional mods", String.join(", ", target.optional())),
+                        new StudioFormScreen.Field("Client-only requirements", String.join(", ", target.clientRequired())),
+                        new StudioFormScreen.Field("Server-only requirements", String.join(", ", target.serverRequired())),
+                        new StudioFormScreen.Field("Test checks (comma-separated)", String.join(", ", target.checks()))),
                 values -> {
-                    new PackTargets.Target(values.get(0).strip(), modIds(values.get(1)), modIds(values.get(2)));
+                    targetFrom(values);
                     return "";
                 }, values -> act(() -> {
-                    targets = targets.with(loader, new PackTargets.Target(values.get(0).strip(),
-                            modIds(values.get(1)), modIds(values.get(2))));
+                    targets = targets.with(loader, targetFrom(values));
                     journal.observe(snapshot());
                     loaderTargets();
                 })));
+    }
+
+    private static PackTargets.Target targetFrom(List<String> fields) {
+        return new PackTargets.Target(fields.get(0).strip(), modIds(fields.get(1)), modIds(fields.get(2)),
+                modIds(fields.get(3)), modIds(fields.get(4)), modIds(fields.get(5)));
     }
 
     private static List<String> modIds(String text) {
@@ -265,8 +272,34 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
 
     private List<String> targetReview() throws IOException {
         var report = new ArrayList<>(targets.report(draft.manifest()));
-        report.addAll(checked().report());
+        try {
+            report.addAll(checked().report());
+        } catch (IOException error) {
+            report.add("Validation failed · " + error.getMessage());
+        }
+        PackDiagnostics.references(draft).forEach(reference -> report.add(reference.toString()));
         return report;
+    }
+
+    private void dependencyLocations() {
+        var references = PackDiagnostics.references(draft);
+        if (references.isEmpty()) {
+            minecraft.gui.setScreen(new StudioReportScreen(this, "Dependency locations", List.of("No external resource references found.")));
+            return;
+        }
+        minecraft.gui.setScreen(new StudioChoiceScreen(this, "Dependency locations",
+                references.stream().map(PackDiagnostics.Reference::toString).toList(), choice -> {
+                    var reference = references.stream().filter(entry -> entry.toString().equals(choice)).findFirst().orElseThrow();
+                    String[] path = reference.location().split("/", 5);
+                    if (path.length >= 3 && path[1].equals("dimensions")) {
+                        selected = ResourceKey.create(Registries.LEVEL_STEM, Identifier.parse(path[2]));
+                        step = reference.location().contains("/catalog/") ? 2 : 1;
+                        minecraft.gui.setScreen(this);
+                    } else {
+                        minecraft.gui.setScreen(new StudioReportScreen(this, "Embedded resource",
+                                List.of(reference.toString(), "Open the listed resource or template in its authoring editor.")));
+                    }
+                }));
     }
 
     private void starter() {
@@ -1128,8 +1161,16 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
         action("Select dimension: " + selected.identifier(), 0, this::selectDimension);
         action("Edit island catalog", 1, this::catalog).active = canDimension(selected);
         action("Allocation and spacing", 2, this::allocation).active = canDimension(selected);
-        action("Island Workshop", 4, () -> act(() -> minecraft.gui.setScreen(
-                new IslandWorkshopScreen(this, registries, rich().catalog(), draft.manifest().options().seed()))));
+        action("Island Workshop", 4, () -> act(() -> {
+            var sky = rich();
+            var key = selected;
+            var stem = checked().preset().createWorldDimensions().dimensions().get(key);
+            minecraft.gui.setScreen(new IslandWorkshopScreen(this, registries, sky, draft.manifest().options().seed(), network -> act(() -> {
+                if (!canDimension(key)) throw new IOException("The parent locks this dimension.");
+                replace(key, new LevelStem(stem.type(), new CellGenerator(sky.dimensionProfile().orElseThrow(), network)));
+                minecraft.gui.setScreen(this);
+            })));
+        }));
         action(
                 "Starting island overview",
                 3,
@@ -1836,6 +1877,7 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
     }
 
     private void review() {
+        action("Dependency locations", 5, () -> act(this::dependencyLocations));
         action(
                 "Validate and inspect dependencies",
                 0,
@@ -1892,25 +1934,27 @@ final class ModpackBuilderScreen extends Screen implements AuthoringContext, Arc
                         .active =
                 ModpackRuntime.locked().isEmpty();
         action(
-                "Test kit instructions",
+                "Run saved test plan",
                 4,
-                () ->
-                        minecraft.gui.setScreen(
-                                new StudioReportScreen(
-                                        this,
-                                        "Test a clean installation",
-                                        List.of(
-                                                "Export the client/server installation first.",
-                                                "Use the optional Worlds Unwritten test kit and a"
-                                                        + " matching installed server"
-                                                        + " runtime.",
-                                                "Select the exported project, required provider"
-                                                    + " JARs and a new disposable output folder.",
-                                                "The test kit checks startup, island templates,"
-                                                        + " safe markers, policy enforcement and"
-                                                        + " restart persistence.",
-                                                "It does not modify production worlds or certify"
-                                                        + " other mods' gameplay."))));
+                this::runSavedPlan);
+    }
+
+    private void runSavedPlan() {
+        var loaders = List.copyOf(targets.targets().keySet());
+        java.util.function.Consumer<String> open = loader -> act(() -> {
+            var directory = ModpackRuntime.directory();
+            var export = directory.resolve("exports").resolve(name + "-" + draft.manifest().release() + "-" + loader + "-pack");
+            var properties = new Properties();
+            if (!java.nio.file.Files.isRegularFile(export.resolve("testkit.properties")))
+                throw new IOException("Export this revision for " + loader + " before running its tests.");
+            try (var in = java.nio.file.Files.newBufferedReader(export.resolve("testkit.properties"))) {
+                properties.load(in);
+            }
+            boolean join = List.of(properties.getProperty("checks", "").split(",")).contains("join");
+            minecraft.gui.setScreen(PackTestRunScreen.setup(this, export, directory, join));
+        });
+        if (loaders.size() == 1) open.accept(loaders.getFirst());
+        else minecraft.gui.setScreen(new StudioChoiceScreen(this, "Choose a saved test target", loaders, open));
     }
 
     private void history() {

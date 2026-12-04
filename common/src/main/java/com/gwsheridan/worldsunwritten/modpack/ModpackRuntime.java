@@ -54,6 +54,36 @@ public final class ModpackRuntime {
         return Loaded.config.developerMode;
     }
 
+    /** A target file applies to creation with the exact installed export. */
+    public static void verifyNewInstallation(boolean client) {
+        if (developerMode()) return;
+        var path = directory().resolve("installation.properties");
+        if (Files.notExists(path)) return;
+        var bundle = installed();
+        if (bundle.isEmpty()) return;
+        var properties = new Properties();
+        try (var reader = Files.newBufferedReader(path)) {
+            properties.load(reader);
+        } catch (IOException | IllegalArgumentException error) {
+            throw problem("Cannot read installation profile " + path.getFileName());
+        }
+        if (!bundle.orElseThrow().fingerprint().equals(properties.getProperty("sha256"))) return;
+        var host = Platform.get();
+        String loader = host.loaderId();
+        String side = client ? "client" : "server";
+        var mods = host.loadedMods();
+        String version = mods.get(loader.equals("fabric") ? "fabricloader" : loader);
+        if (!"1".equals(properties.getProperty("format")) || !side.equals(properties.getProperty("side"))
+                || !loader.equals(properties.getProperty("loader"))
+                || !java.util.Objects.equals(version, properties.getProperty("version"))) {
+            throw problem("Use the " + side + " export for " + loader + " " + version);
+        }
+        var missing = new java.util.TreeSet<>(List.of(properties.getProperty("required_mods", "").split(",")));
+        missing.remove("");
+        missing.removeAll(mods.keySet());
+        if (!missing.isEmpty()) throw problem("Missing required " + loader + " " + side + " mods " + String.join(", ", missing));
+    }
+
     /** Explicit setup action; the loaded policy changes only after the instance restarts. */
     public static void requestAuthoring() throws IOException {
         Path path=directory().resolve("developer.json");Files.createDirectories(path.getParent());

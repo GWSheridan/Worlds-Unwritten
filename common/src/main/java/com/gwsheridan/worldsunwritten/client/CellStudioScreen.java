@@ -617,8 +617,8 @@ final class CellStudioScreen extends Screen implements AuthoringContext {
                                     case "Details and trigger" ->
                                             form(
                                                     "Objective details",
-                                                    "Triggers: advancement, signal, dimension_visit, site_discovery."
-                                                        + " For a site use worldsunwritten:<marker>.",
+                                                    "Triggers: advancement, signal, dimension_visit, site_discovery, branch_choice."
+                                                        + " For a route choice use worldsunwritten:<group>/<option>.",
                                                     List.of(
                                                             field("Objective ID", goal.id()),
                                                             field("Title", goal.title()),

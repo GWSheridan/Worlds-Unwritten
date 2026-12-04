@@ -23,6 +23,17 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class IslandReview {
     private IslandReview() {}
 
+    public static boolean hasSafeMarker(IslandBuild island, String name) {
+        var marker = island.markers().get(name);
+        if (marker == null) return false;
+        var nearby = new HashMap<BlockPos, BlockState>();
+        for (var block : island.cells()) {
+            if (block.pos().equals(marker) || block.pos().equals(marker.above()) || block.pos().equals(marker.below()))
+                nearby.put(block.pos(), block.state());
+        }
+        return safe(nearby, marker);
+    }
+
     public static List<String> inspect(IslandBuild source, HolderLookup.Provider registries) throws IOException {
         var island = source.checked(registries);
         var states = new HashMap<BlockPos, BlockState>();

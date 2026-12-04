@@ -96,6 +96,12 @@ The server persists a player inventory receipt before awarding the objective. Af
 
 In Builder, select a progressive cell dimension and choose **Rehearse campaign**. Enter the objective IDs whose events should already have happened, separated by spaces. Leave the field empty to start from the beginning. **Inspect route** shows completed and waiting objectives, cell costs and gaps between awarded cells. **Create rehearsal world** opens a new save with those observations applied through the progression journal. Checkpoints stay in the rehearsal save. Exports use the original draft.
 
+## Branch choices
+
+Add **branch_choice** objectives in Progression Designer with a source of `worldsunwritten:<group>/<option>`. Give each route its own prerequisite and reward cells. Players choose through **World Expansion → Routes and travel**. The shared world, player, or team territory keeps the choice after restart. A later objective with **Any** prerequisites can join the routes again.
+
+Use **Item sources** to declare which cells provide items required by turn-ins. The route report checks the authored sources, reserved rewards, reachable cells and declared expansion costs. Test each route in survival to cover combat, recipes and terrain that the report cannot predict.
+
 ## Connections and procedural sites
 
 In **Connections and adventure sites**, define a connection between neighbouring cells. Select a path, bridge or tunnel, an odd width of 1, 3 or 5, a safe solid material and either a floor height or saved template ports. Tunnels require width 3 or 5. Port names refer to standing positions above safe floors. Inspect the placement report before exporting.

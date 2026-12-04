@@ -95,6 +95,12 @@ In Builder, go to **Islands → Island Workshop**. Use the name above each previ
 
 To add a custom build, import a template or schematic through Island Studio. Choose a spawn marker with solid footing and room above it. Use **Import as island type** on the catalog to add the saved build. Review any imported inventories before including them in the pack.
 
+## Island networks
+
+In **Islands → Island Workshop**, import builds with a safe spawn and named standing markers. Open **Plan linked islands**, select personal, team or shared ownership, and assign each build to a cell. A network can start with an island and unlock connected resource islands as players earn advancements. Use **Preview the layout** to inspect the complete layout before applying it to the draft.
+
+Choose a bridge for adjacent cells with compatible entrances or a marked portal for distant cells. Both islands must be ready before travel. Use the portal while standing near its source marker. The server checks ownership and the destination footing and headroom each time. Create a new world to apply a revised layout or template.
+
 ## Dedicated server presets
 
 Copy [the Skyblock example datapack](https://github.com/GWSheridan/Worlds-Unwritten/tree/v2.1.0/examples/skyblock) into the new world's `datapacks` directory. Enable `file/skyblock` with `initial-enabled-packs=vanilla,file/skyblock`. Set `level-type=worldsunwritten\:skyblock_demo` for a custom Overworld island with two personal slots, a shared Nether island, and an empty End. Set `level-type=worldsunwritten\:void_demo` for pure void in all three dimensions with unsafe Overworld spawn explicitly accepted.

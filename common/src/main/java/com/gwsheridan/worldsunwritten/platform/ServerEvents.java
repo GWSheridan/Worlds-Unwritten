@@ -17,6 +17,10 @@ public final class ServerEvents {
     private ServerEvents() {}
 
     public static void starting(MinecraftServer server) {
+        if (server.isDedicatedServer() && com.gwsheridan.worldsunwritten.compatibility.GenerationSnapshot
+                .load(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.DATA)).isEmpty()) {
+            com.gwsheridan.worldsunwritten.modpack.ModpackRuntime.verifyNewInstallation(false);
+        }
         SaveProtection.recordNewWorld(server);
         WorldAdministration.load(server);
         WorldEnvironment.validateSaved(server);

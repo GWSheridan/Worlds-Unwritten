@@ -13,6 +13,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CellProgressionTest {
     @TempDir Path directory;
+
+    @Test void branchChoicesPayOnceAndLeaveTheOtherRewardCellReserved() throws Exception {
+        var east = new Cell(1, 0);
+        var west = new Cell(-1, 0);
+        var pledge = new GrowthRules.Goal("pledge", "Sign up", GrowthRules.Trigger.SIGNAL,
+                Identifier.parse("pack:pledge"), List.of(), false, List.of(), 3);
+        var ridge = new GrowthRules.Goal("ridge", "Ridge", GrowthRules.Trigger.BRANCH_CHOICE,
+                Identifier.parse("worldsunwritten:route/ridge"), List.of("pledge"), false, List.of(east), 1);
+        var grove = new GrowthRules.Goal("grove", "Grove", GrowthRules.Trigger.BRANCH_CHOICE,
+                Identifier.parse("worldsunwritten:route/grove"), List.of("pledge"), false, List.of(west), 1);
+        var rules = new GrowthRules(GrowthRules.Scope.SHARED, 4, 4, 4096, true, List.of(pledge, ridge, grove));
+        var file = directory.resolve("branches.json");
+        var ledger = new CellLedger(file, layout, rules, "branches", true);
+        assertThrows(IllegalArgumentException.class, () -> ledger.chooseBranch(0, "ridge"));
+        ledger.observe(0, pledge.trigger(), pledge.source().toString());
+        assertThrows(IllegalArgumentException.class, () -> ledger.choose(0, east));
+        assertThrows(IllegalArgumentException.class, () -> ledger.observe(0, ridge.trigger(), ridge.source().toString()));
+        ledger.chooseBranch(0, "ridge");
+        assertEquals(4, ledger.credits(0));
+        assertEquals(CellLedger.Status.QUEUED, ledger.status(new Key(0, east)));
+        var reopened = new CellLedger(file, layout, rules, "branches", false);
+        assertTrue(reopened.completed(0).contains("ridge"));
+        assertThrows(IllegalArgumentException.class, () -> reopened.chooseBranch(0, "grove"));
+        assertFalse(reopened.frontier(0).contains(west));
+        assertNull(reopened.status(new Key(0, west)));
+    }
     private final CellLayout layout=new CellLayout(CellLayout.Shape.SQUARE,16,0,0);
     private GrowthRules.Goal goal(String id,String source,List<String> requires,boolean any,int credits){return new GrowthRules.Goal(id,id,GrowthRules.Trigger.SIGNAL,Identifier.parse("pack:"+source),requires,any,List.of(),credits);}
     private GrowthRules rules(List<GrowthRules.Goal> goals,boolean choice){return new GrowthRules(GrowthRules.Scope.PLAYER,4,8,4096,choice,goals);}

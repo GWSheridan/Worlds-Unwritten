@@ -29,6 +29,7 @@ public final class CellLedger {
     private final GrowthRules growth;
     private final int format;
     private final Set<Cell> reserved;
+    private final Set<Cell> reservedRewards;
     private final List<String> checkpoint;
     private final java.util.function.ToIntBiFunction<Integer, Cell> cost;
     private JsonObject data;
@@ -126,6 +127,7 @@ public final class CellLedger {
         this.format = format;
         this.cost = cost;
         this.reserved = Set.copyOf(reserved);
+        this.reservedRewards = growth.reservedRewards();
         this.checkpoint = List.copyOf(checkpoint);
         if (Files.notExists(file)) {
             if (!fresh)
@@ -214,6 +216,7 @@ public final class CellLedger {
             for (var completed : strings(region.getAsJsonArray("completed")))
                 if (!known.contains(completed))
                     throw new IllegalArgumentException("Unknown completed objective");
+            ProgressionGraph.requireOneChoice(growth, strings(region.getAsJsonArray("completed")));
         }
         if (format == 2) {
             if (!data.has("deliveries") || !data.has("connections"))
@@ -562,6 +565,23 @@ public final class CellLedger {
      */
     public List<String> observe(int slot, GrowthRules.Trigger trigger, String source)
             throws IOException {
+        if (trigger == GrowthRules.Trigger.BRANCH_CHOICE)
+            throw new IllegalArgumentException("Choose this route from the player's progression panel.");
+        return record(slot, trigger, source);
+    }
+
+    public void chooseBranch(int slot, String id) throws IOException {
+        var option = growth.goals().stream().filter(goal -> goal.id().equals(id)
+                && goal.trigger() == GrowthRules.Trigger.BRANCH_CHOICE).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown route choice."));
+        var completed = completed(slot);
+        if (!option.prerequisites(completed)) throw new IllegalArgumentException("Complete the route prerequisites first.");
+        if (growth.goals().stream().anyMatch(goal -> completed.contains(goal.id()) && goal.branchGroup().equals(option.branchGroup())))
+            throw new IllegalArgumentException("This territory already chose a route in " + option.branchGroup() + ".");
+        record(slot, option.trigger(), option.source().toString());
+    }
+
+    private List<String> record(int slot, GrowthRules.Trigger trigger, String source) throws IOException {
         if (source.length() > 200) throw new IllegalArgumentException("Signal identifier too long");
         String observation = trigger.name() + ":" + source;
         var existing = data.getAsJsonObject("regions").getAsJsonObject(Integer.toString(slot));
@@ -604,6 +624,7 @@ public final class CellLedger {
                     changed = true;
                 }
         } while (changed);
+        ProgressionGraph.requireOneChoice(growth, completed);
         region.add("observed", array(observed));
         region.add("completed", array(completed));
         region.addProperty("credits", credits);
@@ -618,7 +639,7 @@ public final class CellLedger {
                 (cell, status) -> {
                     if (status != Status.CONFLICT)
                         for (var neighbour : layout.neighbours(cell))
-                            if (layout.distance(neighbour) <= growth.radius()
+                            if (layout.distance(neighbour) <= growth.radius() && !reservedRewards.contains(neighbour)
                                     && !cells.containsKey(neighbour)) result.add(neighbour);
                 });
         return Collections.unmodifiableSet(result);
@@ -632,7 +653,7 @@ public final class CellLedger {
             if (key.territory() != slot
                     || Status.valueOf(entry.getValue().getAsString()) == Status.CONFLICT) continue;
             for (var neighbour : layout.neighbours(key.cell()))
-                if (layout.distance(neighbour) <= growth.radius()
+                if (layout.distance(neighbour) <= growth.radius() && !reservedRewards.contains(neighbour)
                         && !states.has(new Key(slot, neighbour).id())) result.add(neighbour);
         }
         return Collections.unmodifiableSet(result);
@@ -673,7 +694,7 @@ public final class CellLedger {
             frontier.remove(next);
             queue(draft, new Key(slot, next));
             for (var neighbour : layout.neighbours(next))
-                if (layout.distance(neighbour) <= growth.radius()
+                if (layout.distance(neighbour) <= growth.radius() && !reservedRewards.contains(neighbour)
                         && !cells.has(new Key(slot, neighbour).id())) frontier.add(neighbour);
             credits -= cost(slot, next);
         }

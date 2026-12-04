@@ -17,6 +17,7 @@ public final class CampaignRehearsal {
         var unknown = new TreeSet<>(ids);
         rules.goals().forEach(goal -> unknown.remove(goal.id()));
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Unknown objectives: " + String.join(", ", unknown));
+        ProgressionGraph.requireOneChoice(rules, ids);
         return ids;
     }
 
@@ -44,9 +45,10 @@ public final class CampaignRehearsal {
         for (var goal : rules.goals()) rows.add(goal.title() + " · " + ProgressionGraph.reason(goal, done));
 
         var frontier = new TreeSet<Cell>();
+        var reservedRewards = rules.reservedRewards();
         for (var tile : unlocked)
             for (var cell : profile.layout().neighbours(tile))
-                if (profile.layout().distance(cell) <= rules.radius() && !unlocked.contains(cell)) frontier.add(cell);
+                if (profile.layout().distance(cell) <= rules.radius() && !unlocked.contains(cell) && !reservedRewards.contains(cell)) frontier.add(cell);
         int cheapest = frontier.stream().mapToInt(cell -> campaign.cost(profile, seed, territory, cell)).min().orElse(0);
         if (frontier.isEmpty()) rows.add("There are no remaining adjacent frontier cells.");
         else if (credits < cheapest) rows.add("Further objectives are needed to afford a frontier cell. Minimum cost " + cheapest + ".");
@@ -63,6 +65,7 @@ public final class CampaignRehearsal {
                 if (unlocked.contains(cell) && reachable.add(cell)) pending.addLast(cell);
         if (reachable.size() < unlocked.size())
             rows.add((unlocked.size() - reachable.size()) + " awarded cells have no adjacent route from the start.");
+        rows.addAll(CampaignRoutes.review(profile, seed, territory, reserved));
         return List.copyOf(rows);
     }
 }

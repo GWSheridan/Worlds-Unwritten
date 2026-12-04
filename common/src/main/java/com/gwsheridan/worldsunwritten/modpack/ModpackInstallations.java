@@ -51,6 +51,8 @@ public final class ModpackInstallations {
         byte[] bytes = Files.readAllBytes(saved);
         String filename = base + ".zip",
                 hash = PresetInheritance.fingerprint(bytes);
+        var clientRequired = target.requiredMods(loader, draft.manifest(), true);
+        var serverRequired = target.requiredMods(loader, draft.manifest(), false);
         Files.createDirectories(folder.getParent());
         Path temporary = Files.createTempDirectory(folder.getParent(), ".pack-");
         // Retain a failed staging directory for diagnosis; an incomplete export is never presented
@@ -65,6 +67,11 @@ public final class ModpackInstallations {
             Files.writeString(
                     config.resolve("developer.json"),
                     "{\"format\":1,\"developer_mode\":false,\"bundle\":\"" + filename + "\"}\n",
+                    StandardOpenOption.CREATE_NEW);
+            Files.writeString(config.resolve("installation.properties"),
+                    "format=1\nloader=" + loader + "\nversion=" + target.version() + "\nside=" + side
+                            + "\nsha256=" + hash + "\nrequired_mods="
+                            + String.join(",", side.equals("client") ? clientRequired : serverRequired) + "\n",
                     StandardOpenOption.CREATE_NEW);
         }
         Files.writeString(
@@ -83,8 +90,10 @@ public final class ModpackInstallations {
                         + filename
                         + "\n",
                 StandardOpenOption.CREATE_NEW);
-        var required = target.requiredMods(loader, draft.manifest());
         var optional = target.optionalMods(loader, draft.manifest());
+        Files.write(temporary.resolve("validation.json"),
+                BundleFiles.jsonBytes(PackDiagnostics.report(draft, loader, target, checked.report())),
+                StandardOpenOption.CREATE_NEW);
         Files.writeString(
                 temporary.resolve("testkit.properties"),
                 "format=4\nbundle=client/config/worldsunwritten/bundles/"
@@ -94,7 +103,9 @@ public final class ModpackInstallations {
                         + "\nworldsunwritten=" + PackTargets.runtime().getProperty("mod")
                         + "\nloader=" + loader
                         + "\nloader_version=" + target.version()
-                        + "\nrequired_mods=" + String.join(",", required)
+                        + "\nrequired_mods=" + String.join(",", serverRequired)
+                        + "\nclient_required_mods=" + String.join(",", clientRequired)
+                        + "\nchecks=" + String.join(",", target.checks())
                         + "\noptional_mods=" + String.join(",", optional) + "\n",
                 StandardOpenOption.CREATE_NEW);
         var instructions =
@@ -119,8 +130,8 @@ public final class ModpackInstallations {
                                     + " JARs. Select this project folder; results stay in a new"
                                     + " disposable output directory.",
                                 "",
-                                "Required mods: "
-                                        + String.join(", ", required),
+                                "Client requires " + String.join(", ", clientRequired),
+                                "Dedicated server requires " + String.join(", ", serverRequired),
                                 "Optional mods: " + String.join(", ", optional),
                                 "Preset SHA-256: " + hash,
                                 "",

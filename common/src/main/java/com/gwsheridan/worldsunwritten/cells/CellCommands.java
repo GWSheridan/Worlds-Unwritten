@@ -22,6 +22,17 @@ public final class CellCommands {
 
     public static void register(CommandRegistration event) {
         var root = literal("cells").executes(c -> run(c, () -> status(c)));
+        root.then(literal("branch").then(argument("dimension", IdentifierArgument.id())
+                .then(argument("territory", integer(0, 255)).then(argument("objective", word())
+                        .executes(c -> run(c, () -> chooseBranch(c)))))));
+        root.then(literal("travel").then(argument("dimension", IdentifierArgument.id())
+                .then(argument("territory", integer(0, 255)).then(argument("portal", word())
+                        .executes(c -> run(c, () -> {
+                            var player = c.getSource().getPlayerOrException();
+                            if (!player.level().dimension().identifier().equals(IdentifierArgument.getId(c, "dimension")))
+                                throw new IllegalArgumentException("Your dimension changed. Refresh the panel.");
+                            CellPortals.travel(player, getInteger(c, "territory"), getString(c, "portal"));
+                        }))))));
         root.then(
                 literal("panel")
                         .executes(
@@ -458,6 +469,21 @@ public final class CellCommands {
     private static Key key(CommandContext<CommandSourceStack> c) {
         return new Key(
                 getInteger(c, "territory"), new Cell(getInteger(c, "q"), getInteger(c, "r")));
+    }
+
+    private static void chooseBranch(CommandContext<CommandSourceStack> command) throws Exception {
+        var player = command.getSource().getPlayerOrException();
+        var state = CellWorlds.state(player.level());
+        if (state == null || player.isSpectator() || !player.level().dimension().identifier()
+                .equals(IdentifierArgument.getId(command, "dimension")))
+            throw new IllegalArgumentException("Choose a route in your active campaign dimension.");
+        int slot = CellWorlds.territory(state, player, false);
+        if (slot != getInteger(command, "territory") || slot == 0
+                && state.generator.cells().growth().scope() != GrowthRules.Scope.SHARED
+                || state.ledger.status(new Key(slot, Cell.ORIGIN)) != CellLedger.Status.READY)
+            throw new IllegalArgumentException("Your territory changed or is still generating. Refresh the panel.");
+        state.ledger.chooseBranch(slot, getString(command, "objective"));
+        CellPanel.open(player);
     }
 
     private static CellWorlds.State state(CommandContext<CommandSourceStack> c) {
