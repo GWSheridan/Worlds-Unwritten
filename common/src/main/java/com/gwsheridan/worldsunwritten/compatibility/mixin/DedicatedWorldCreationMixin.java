@@ -39,6 +39,7 @@ abstract class DedicatedWorldCreationMixin {
     private static void worldsunwritten$verifyBeforeWritingWorld(DedicatedServerSettings properties, WorldLoader.DataLoadContext context,
             Registry<LevelStem> datapackDimensions, boolean demo, boolean chest,
             CallbackInfoReturnable<WorldLoader.DataLoadOutput<LevelDataAndDimensions.WorldDataAndGenSettings>> callback) {
+        ModpackRuntime.verifyNewInstallation(false);
         var result = callback.getReturnValue();
         var settings = result.cookie().genSettings();
         var live = new WorldDimensions(result.finalDimensions().lookupOrThrow(Registries.LEVEL_STEM));

@@ -27,8 +27,12 @@ if (fixture) await fs.copyFile(fixture, join(mods, 'pack-test.jar'));
 await fs.mkdir(join(config, 'bundles'), { recursive: true });
 await fs.copyFile(bundleFile, join(config, 'bundles', bundle));
 await fs.writeFile(join(config, 'developer.json'), JSON.stringify({ format: 1, bundle, developer_mode: false }));
+const required = ['minecraft', 'worldsunwritten', ...(loader === 'fabric' ? ['fabric-api'] : [])];
+await fs.writeFile(join(config, 'installation.properties'), [
+    'format=1', `loader=${loader}`, `version=${version}`, 'side=server',
+    `sha256=${await hash(bundleFile)}`, `required_mods=${required.join(',')}`, '',
+].join('\n'));
 if (fixture) {
-    const required = ['minecraft', 'worldsunwritten', ...(loader === 'fabric' ? ['fabric-api'] : [])];
     await fs.writeFile(join(config, 'test-target.properties'),
         `loader=${loader}\nversion=${version}\nrequired_mods=${required.join(',')}\n`);
 }
